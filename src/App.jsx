@@ -5,6 +5,7 @@ import CurrentPallet from './components/CurrentPallet';
 import SavedPallets from './components/SavedPallets';
 import GrandTotals from './components/GrandTotals';
 import { exportToPrint, exportToExcel } from './utils/exports';
+import { loadProductCatalog, saveProductCatalog, upsertProductTemplate } from './utils/productCatalog';
 import './App.css';
 
 function App() {
@@ -21,6 +22,7 @@ function App() {
     });
 
     const [pallets, setPallets] = useState([]);
+    const [productCatalog, setProductCatalog] = useState(() => loadProductCatalog());
 
     const handleInvoiceInfoChange = (field, value) => {
         setInvoiceInfo(prev => ({ ...prev, [field]: value }));
@@ -31,6 +33,12 @@ function App() {
             ...prev,
             products: [...prev.products, product]
         }));
+
+        setProductCatalog(prev => {
+            const next = upsertProductTemplate(prev, product);
+            saveProductCatalog(next);
+            return next;
+        });
     };
 
     const removeProductFromPallet = (index) => {
@@ -82,6 +90,7 @@ function App() {
                     onAddProduct={addProductToPallet}
                     onSavePallet={savePallet}
                     currentPallet={currentPallet}
+                    productCatalog={productCatalog}
                 />
 
                 {currentPallet.products.length > 0 && (

@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { findProductTemplate } from '../utils/productCatalog';
 
-function ProductForm({ onAddProduct, onSavePallet, currentPallet }) {
+function ProductForm({ onAddProduct, onSavePallet, currentPallet, productCatalog }) {
     const [formData, setFormData] = useState({
         productName: '',
         boxes: '',
@@ -19,6 +20,37 @@ function ProductForm({ onAddProduct, onSavePallet, currentPallet }) {
 
     const handleChange = (field, value) => {
         setFormData(prev => ({ ...prev, [field]: value }));
+    };
+
+    const productSuggestions = useMemo(() => {
+        const values = Object.values(productCatalog || {});
+        values.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        return values;
+    }, [productCatalog]);
+
+    const handleProductNameChange = (value) => {
+        const tpl = findProductTemplate(productCatalog, value);
+
+        setFormData(prev => {
+            const next = { ...prev, productName: value };
+
+            // If no match, clear dependent fields so we never keep stale values
+            if (!tpl) {
+                next.piecesPerBox = '';
+                next.netWeightPerBox = '';
+                next.grossWeightPerBox = '';
+                next.batchNo = '';
+                next.expDate = '';
+                return next;
+            }
+
+            next.piecesPerBox = tpl.piecesPerBox?.toString?.() ?? (tpl.piecesPerBox ?? '');
+            next.netWeightPerBox = tpl.netWeightPerPieceGrams?.toString?.() ?? (tpl.netWeightPerPieceGrams ?? '');
+            next.grossWeightPerBox = tpl.grossWeightPerPieceGrams?.toString?.() ?? (tpl.grossWeightPerPieceGrams ?? '');
+            next.batchNo = tpl.batchNo ?? '';
+            next.expDate = tpl.expDate ?? '';
+            return next;
+        });
     };
 
     const handleDimensionChange = (field, value) => {
@@ -121,10 +153,16 @@ function ProductForm({ onAddProduct, onSavePallet, currentPallet }) {
                     <label>Ürün Adı</label>
                     <input
                         type="text"
+                        list="product-suggestions"
                         value={formData.productName}
-                        onChange={(e) => handleChange('productName', e.target.value)}
+                        onChange={(e) => handleProductNameChange(e.target.value)}
                         placeholder="Ürün adı"
                     />
+                    <datalist id="product-suggestions">
+                        {productSuggestions.map((p) => (
+                            <option key={p.displayName} value={p.displayName} />
+                        ))}
+                    </datalist>
                 </div>
                 <div className="form-group">
                     <label>Koli Adedi</label>
