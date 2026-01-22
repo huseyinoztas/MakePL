@@ -54,7 +54,7 @@ export const exportToPrint = (pallets, invoiceInfo) => {
             border: 1px solid #000;
             padding: 6px;
             text-align: left;
-            vertical-align: top;
+            vertical-align: middle;
         }
         th {
             background-color: #f0f0f0;
@@ -135,27 +135,29 @@ export const exportToPrint = (pallets, invoiceInfo) => {
   `;
 
     pallets.forEach(pallet => {
-        const totals = calculatePalletTotals(pallet);
-        const productNames = pallet.products.map(p =>
-            `${p.name} (${p.boxes} Box x ${p.piecesPerBox} Pcs)`
-        ).join('<br>');
-
-        const dimStr = pallet.dimensions ?
-            `${pallet.dimensions.width}x${pallet.dimensions.length}x${pallet.dimensions.height}` : '-';
+        const dimStr = pallet.dimensions
+            ? `${pallet.dimensions.width}x${pallet.dimensions.length}x${pallet.dimensions.height}`
+            : '-';
         const volStr = pallet.dimensions ? pallet.dimensions.volume.toFixed(3) : '-';
+        const productCount = pallet.products.length;
 
-        printContent += `
+        pallet.products.forEach((product, idx) => {
+            const lineBoxWeight = product.boxes * 0.65;
+            const lineGross = product.totalGross + lineBoxWeight;
+
+            printContent += `
         <tr>
-            <td class="text-center">${pallet.palletNo}</td>
-            <td>${productNames}</td>
-            <td class="text-center">${totals.totalBoxes}</td>
-            <td class="text-center">${totals.totalPieces}</td>
-            <td class="text-right">${totals.totalNet.toFixed(2)}</td>
-            <td class="text-right">${totals.totalGross.toFixed(2)}</td>
-            <td class="text-center">${volStr}</td>
-            <td class="text-center">${dimStr}</td>
+            ${idx === 0 ? `<td class="text-center" rowspan="${productCount}" style="vertical-align: middle;">${pallet.palletNo}</td>` : ''}
+            <td>${product.name}</td>
+            <td class="text-center">${product.boxes}</td>
+            <td class="text-center">${product.totalPieces}</td>
+            <td class="text-right">${product.totalNet.toFixed(2)}</td>
+            <td class="text-right">${lineGross.toFixed(2)}</td>
+            ${idx === 0 ? `<td class="text-center" rowspan="${productCount}" style="vertical-align: middle;">${volStr}</td>` : ''}
+            ${idx === 0 ? `<td class="text-center" rowspan="${productCount}" style="vertical-align: middle;">${dimStr}</td>` : ''}
         </tr>
     `;
+        });
     });
 
     printContent += `
@@ -279,17 +281,22 @@ export const exportToExcel = (pallets, invoiceInfo) => {
         'Dim. (cm)'
     ]);
 
+    const merges = [];
+
     pallets.forEach(pallet => {
         const dimStr = pallet.dimensions ?
             `${pallet.dimensions.width}x${pallet.dimensions.length}x${pallet.dimensions.height}` : '-';
         const volStr = pallet.dimensions ? pallet.dimensions.volume.toFixed(3) : '-';
+        const productCount = pallet.products.length;
+        // Use current data length as the starting row index (0-based)
+        const firstRowIndex = data.length;
 
         pallet.products.forEach((product, idx) => {
             const lineBoxWeight = product.boxes * 0.65;
             const lineGross = product.totalGross + lineBoxWeight;
 
             data.push([
-                pallet.palletNo,
+                idx === 0 ? pallet.palletNo : '',
                 product.name,
                 product.boxes,
                 product.piecesPerBox,
@@ -300,6 +307,16 @@ export const exportToExcel = (pallets, invoiceInfo) => {
                 idx === 0 ? dimStr : ''
             ]);
         });
+
+        // Add merges for pallet-specific columns
+        if (productCount > 1) {
+            // Merge Pallet No (column A)
+            merges.push({ s: { r: firstRowIndex, c: 0 }, e: { r: firstRowIndex + productCount - 1, c: 0 } });
+            // Merge Volume (column H)
+            merges.push({ s: { r: firstRowIndex, c: 7 }, e: { r: firstRowIndex + productCount - 1, c: 7 } });
+            // Merge Dim (column I)
+            merges.push({ s: { r: firstRowIndex, c: 8 }, e: { r: firstRowIndex + productCount - 1, c: 8 } });
+        }
     });
 
     data.push([
@@ -331,6 +348,19 @@ export const exportToExcel = (pallets, invoiceInfo) => {
     }
 
     const ws = XLSX.utils.aoa_to_sheet(data);
+
+    // Apply merges if any and set alignment
+    if (merges.length > 0) {
+        ws['!merges'] = merges;
+        
+        // Set center alignment for merged cells
+        merges.forEach(merge => {
+            const cellAddress = XLSX.utils.encode_cell({ r: merge.s.r, c: merge.s.c });
+            if (!ws[cellAddress]) ws[cellAddress] = {};
+            if (!ws[cellAddress].s) ws[cellAddress].s = {};
+            ws[cellAddress].s.alignment = { horizontal: 'center', vertical: 'center' };
+        });
+    }
 
     ws['!cols'] = [
         { wch: 10 },
